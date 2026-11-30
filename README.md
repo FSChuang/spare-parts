@@ -53,6 +53,24 @@ make
 ./bin/main
 ```
 
+## Pulse Dash
+
+Pulse Dash is a separate neon platform runner built with the same synchronized Engine. The cube
+runs automatically; press **Space** or **Up Arrow** to jump over spikes and gaps, use the jump pad
+to clear the widest gap, and reach the finish portal. Its trail and death burst are real short-lived
+gameplay objects served by a fixed-capacity `Engine::PoolAllocator<Particle>`.
+
+The normal repository build produces `bin/pulse_dash` alongside Astro Arena:
+
+```bash
+cmake -S . -B build
+cmake --build build -j
+./build/bin/pulse_dash
+```
+
+Pulse Dash source, tests, and original artwork live under `PulseDash/`; it does not duplicate or
+modify the workflow-managed `Engine/` mirror.
+
 ## Requirements
 
 - CMake 3.16+

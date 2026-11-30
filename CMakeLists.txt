@@ -5,6 +5,8 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+enable_testing()
+
 # All executables land in build/bin so assets paths are predictable across targets.
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
@@ -14,3 +16,6 @@ add_subdirectory(Engine)
 
 # The individual game, authoritative in this repository.
 add_subdirectory(Game)
+
+# Pulse Dash is a separate game executable using the same synchronized Engine.
+add_subdirectory(PulseDash)
