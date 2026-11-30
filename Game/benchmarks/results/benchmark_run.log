@@ -99,4 +99,4 @@
 [99/100] SceneComposition strategy=Delta clients=4 static=0 moving=500 iter=20000 rep=4 ... 921.60 ms
 [100/100] SceneComposition strategy=Delta clients=4 static=0 moving=500 iter=20000 rep=5 ... 924.55 ms
 
-Wrote /Users/cfs/Downloads/game-project/spare-parts/Game/benchmarks/results/benchmark_raw.csv
+Wrote Game/benchmarks/results/benchmark_raw.csv
