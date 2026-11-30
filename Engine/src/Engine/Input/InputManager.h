@@ -4,6 +4,7 @@
 #include <SDL3/SDL_scancode.h>
 
 #include <array>
+#include <initializer_list>
 
 namespace Engine
 {
@@ -34,6 +35,11 @@ namespace Engine
 		/// observed via `ProcessEvent()`; false otherwise, including every frame the key is
 		/// simply held afterward.
 		bool IsKeyJustPressed(SDL_Scancode key) const;
+
+		/// True when every key in the chord is currently held and at least one member had a
+		/// non-repeat key-down event this frame. An empty chord is false; a one-key chord is
+		/// exactly equivalent to IsKeyJustPressed. Duplicate keys are harmless.
+		bool IsChordJustPressed(std::initializer_list<SDL_Scancode> keys) const;
 
 	private:
 		std::array<bool, SDL_SCANCODE_COUNT> m_JustPressedThisFrame{};

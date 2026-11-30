@@ -57,7 +57,10 @@ namespace Engine
 		MoveRight,
 		/// The game's main "do the thing" button. Deliberately not named for any one game's
 		/// verb (jump, fire, ...): the game decides what it means.
-		ActionPrimary
+		ActionPrimary,
+		/// A distinct secondary intent, including one produced by an input chord. Its game
+		/// meaning (boost, dash, alternate fire, ...) remains in the game layer.
+		ActionSecondary
 	};
 
 	/// ObjectId value meaning "no object": GameObjectRegistry never assigns 0.

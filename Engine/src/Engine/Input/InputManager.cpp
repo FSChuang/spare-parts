@@ -27,4 +27,28 @@ namespace Engine
 	{
 		return m_JustPressedThisFrame[key];
 	}
+
+	bool InputManager::IsChordJustPressed(std::initializer_list<SDL_Scancode> keys) const
+	{
+		if (keys.size() == 0)
+		{
+			return false;
+		}
+		if (keys.size() == 1)
+		{
+			return IsKeyJustPressed(*keys.begin());
+		}
+
+		const bool* keyboardState = SDL_GetKeyboardState(nullptr);
+		bool memberJustPressed = false;
+		for (SDL_Scancode key : keys)
+		{
+			if (!keyboardState[key])
+			{
+				return false;
+			}
+			memberJustPressed = memberJustPressed || m_JustPressedThisFrame[key];
+		}
+		return memberJustPressed;
+	}
 }
