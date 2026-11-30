@@ -1,4 +1,12 @@
-# Spare Parts — Astro Arena
+# Three Games, One Engine
+
+The final project lineup reuses the synchronized `Engine/` across three independent games:
+
+1. **Pulse Dash** — a neon 2D auto-running platform game.
+2. **Astro Arena** — a multiplayer top-down arena shooter.
+3. **Space Invaders** — a fixed-screen single-player arcade shooter.
+
+## Astro Arena
 
 The individual game built on top of the shared [FSChuang/game-engine](https://github.com/FSChuang/game-engine):
 an Astro Party-inspired multiplayer arena. Up to four ships fly forward at constant speed in a fixed
@@ -74,6 +82,26 @@ cmake --build build -j
 
 Pulse Dash source, tests, and original artwork live under `PulseDash/`; it does not duplicate or
 modify the workflow-managed `Engine/` mirror.
+
+## Space Invaders
+
+Space Invaders is a compact fixed-screen shooter with a three-by-nine alien formation. Use **A / Left**
+and **D / Right** to move the turret and **Space** to fire. The formation reverses and drops at each
+screen edge; destroy every invader to win before one reaches the red danger line. Press **Space** after
+a win or loss to restart.
+
+Both invaders and projectiles are real gameplay objects stored in fixed-capacity
+`Engine::PoolAllocator` instances. Destroyed invaders, expired shots, and restarts return their slots
+for deterministic reuse. The normal build produces `bin/space_invaders`:
+
+```bash
+cmake -S . -B build
+cmake --build build -j
+./build/bin/space_invaders
+```
+
+Its isolated source, tests, and original pixel artwork live under `SpaceInvaders/`; it shares only
+Engine targets with the other games.
 
 ## Requirements
 

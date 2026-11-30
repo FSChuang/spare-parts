@@ -19,3 +19,6 @@ add_subdirectory(Game)
 
 # Pulse Dash is a separate game executable using the same synchronized Engine.
 add_subdirectory(PulseDash)
+
+# Space Invaders is the third independent game using the same synchronized Engine.
+add_subdirectory(SpaceInvaders)
