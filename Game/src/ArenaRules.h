@@ -25,8 +25,11 @@ namespace Astro
 
 	// Ship
 	constexpr float ShipRadius = 24.0f;
-	constexpr float ShipSpeed = 320.0f;          // px/s, constant forward speed while alive
+	constexpr float ShipSpeed = 320.0f;          // px/s, normal forward speed while alive
+	constexpr float BoostSpeed = 560.0f;         // px/s during the A+D speed burst
 	constexpr float ShipRotationSpeed = 3.5f;    // rad/s while a rotate key is held
+	constexpr double BoostDuration = 0.35;        // logical seconds at BoostSpeed
+	constexpr double BoostCooldown = 1.5;         // logical seconds between boost starts
 	constexpr double RespawnDelay = 2.0;         // s between dying and reappearing
 	constexpr double InvulnerabilityDuration = 1.0; // s of immunity after a spawn
 

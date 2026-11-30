@@ -62,7 +62,7 @@ namespace
 	constexpr Engine::Vector2 SpawnCentre{ 480.0f, 540.0f }; // spawn heading is exactly 0 (right)
 	constexpr Engine::Vector2 OtherSpawn{ 1440.0f, 540.0f };
 	constexpr Engine::Vector2 ShipSize{ 48.0f, 48.0f };
-	constexpr ShipConfig TestShip{ 100.0f, 2.0f, 24.0f, 36.0f, 0.5, 2.0, 1.0 };
+	constexpr ShipConfig TestShip{ 100.0f, 180.0f, 2.0f, 24.0f, 36.0f, 0.5, 2.0, 1.0, 0.35, 1.5 };
 
 	struct Scene
 	{
@@ -102,11 +102,11 @@ namespace
 
 		// One game update, step for step what Game::Update does (see its frame-order comment),
 		// with the remote notifications "received this frame" handled where Game handles them.
-		void Frame(float dt, bool left = false, bool right = false, bool fire = false)
+		void Frame(float dt, bool left = false, bool right = false, bool fire = false, bool boost = false)
 		{
 			Now += dt;
 			Controller->BeginFrame();
-			Controller->RaiseInputEvents(left, right, fire);
+			Controller->RaiseInputEvents(left, right, fire, boost);
 			Events.DispatchDue();
 
 			if (!Replay->IsPlaying())
@@ -285,6 +285,24 @@ int main()
 		const auto& frames = scene.Replay->Frames();
 		Check(frames[0].Sample.Invulnerable && frames[1].Sample.Invulnerable, "Record_SamplesInvulnerableWhileProtected");
 		Check(!frames[2].Sample.Invulnerable, "Record_SamplesNotInvulnerableOnceItRunsOut");
+	}
+	{
+		Scene scene; // ActionSecondary is recorded; sampled velocity owns the visible boost motion.
+		scene.StartShip();
+		scene.RecordFor([&] { scene.Frame(0.1f, false, false, false, true); });
+		bool recordedBoost = false;
+		for (const Engine::RecordedEvent& recorded : scene.Replay->RecordedEvents())
+		{
+			if (static_cast<Engine::EventType>(recorded.Payload.index()) == Engine::EventType::Input)
+			{
+				const auto& input = std::get<Engine::InputEventData>(recorded.Payload);
+				recordedBoost = recordedBoost || input.Action == Engine::InputAction::ActionSecondary;
+			}
+		}
+		Check(recordedBoost, "Record_ActionSecondaryInputIsRecorded");
+		Require(scene.Replay->Frames().size() == 2, "Record_BoostHasTwoSamples");
+		Check(Near(scene.Replay->Frames()[1].Sample.ShipVelocity.X, 180.0f),
+		      "Record_BoostedVelocityIsSampledForVisualPlayback");
 	}
 	{
 		Scene scene; // local bullets only
@@ -589,6 +607,32 @@ int main()
 		scene.RunUntilDone(0.1f);
 		Check(!scene.Replay->IsPlaying() && !scene.Controller->IsInvulnerable(), "Timers_ExpiredInvulnerabilityStaysExpired");
 	}
+	{
+		Scene scene; // active boost and its cooldown keep their remaining logical durations.
+		scene.StartShip();
+		RecordStraightFlight(scene);
+		scene.Frame(0.0f, false, false, false, true);
+		scene.Frame(0.1f);
+		scene.Replay->RequestPlayback();
+		scene.Frame(0.0f);
+		Check(Near(static_cast<float>(scene.Replay->SavedLiveShip().BoostRemaining), 0.25f),
+		      "Timers_BoostRemainingCaptured");
+		Check(Near(static_cast<float>(scene.Replay->SavedLiveShip().BoostCooldownRemaining), 1.4f),
+		      "Timers_BoostCooldownRemainingCaptured");
+		scene.RunUntilDone(0.1f);
+		Require(!scene.Replay->IsPlaying(), "Timers_BoostPlaybackFinished");
+		Check(scene.Controller->IsBoosting(), "Timers_ActiveBoostSurvivesPlayback");
+		scene.Frame(0.24f);
+		Check(scene.Controller->IsBoosting(), "Timers_BoostLastsItsRestoredRemainingTime");
+		scene.Frame(0.02f);
+		Check(!scene.Controller->IsBoosting() && Near(scene.Ship().GetVelocity().X, 100.0f),
+		      "Timers_BoostExpiresAndRestoresNormalVelocity");
+		scene.Frame(0.0f, false, false, false, true);
+		Check(!scene.Controller->IsBoosting(), "Timers_RestoredBoostCooldownStillBlocks");
+		scene.Frame(1.15f);
+		scene.Frame(0.0f, false, false, false, true);
+		Check(scene.Controller->IsBoosting(), "Timers_RestoredBoostCooldownEventuallyReadies");
+	}
 
 	// ======== Live bullets: frozen, then resumed ========
 	{
@@ -648,10 +692,11 @@ int main()
 		scene.Frame(0.0f);
 		scene.Seen.clear();
 		std::size_t bulletsBefore = scene.Bullets.All().size();
-		scene.Frame(0.1f, true, true, true);
+		scene.Frame(0.1f, true, true, true, true);
 		scene.Frame(0.1f, true, false, true);
-		Check(scene.Count(Engine::EventType::Input) == 0, "Gate_LiveLeftRightFire_RaiseNoInputEventsDuringPlayback");
+		Check(scene.Count(Engine::EventType::Input) == 0, "Gate_LiveInputAndBoostRaiseNoEventsDuringPlayback");
 		Check(scene.Bullets.All().size() == bulletsBefore && scene.Sent.empty(), "Gate_LiveFire_CreatesNoBulletAndAnnouncesNothing");
+		Check(!scene.Controller->IsBoosting(), "Gate_LiveBoostDoesNotStartDuringPlayback");
 		Check(Near(scene.Controller->Heading(), 0.0f), "Gate_LiveRotation_DoesNotTurnTheReplayedShip");
 		Engine::Vector2 velocityBefore = scene.Ship().GetVelocity();
 		scene.Controller->ApplySteering(0.5f);

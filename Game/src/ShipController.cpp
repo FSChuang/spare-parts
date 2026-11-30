@@ -40,7 +40,7 @@ void ShipController::BeginFrame()
 	m_DeathRaisedThisFrame = false;
 }
 
-void ShipController::RaiseInputEvents(bool leftHeld, bool rightHeld, bool firePressed)
+void ShipController::RaiseInputEvents(bool leftHeld, bool rightHeld, bool firePressed, bool boostPressed)
 {
 	if (m_PlaybackMode)
 	{
@@ -62,6 +62,11 @@ void ShipController::RaiseInputEvents(bool leftHeld, bool rightHeld, bool firePr
 	if (firePressed)
 	{
 		m_Events.Raise(Engine::InputEventData{ Engine::InputAction::ActionPrimary, true }, InputEventPriority);
+	}
+
+	if (boostPressed)
+	{
+		m_Events.Raise(Engine::InputEventData{ Engine::InputAction::ActionSecondary, true }, InputEventPriority);
 	}
 }
 
@@ -86,7 +91,8 @@ void ShipController::ApplySteering(float deltaTime)
 	m_State.HeadingRadians = NormalizeHeading(m_State.HeadingRadians + turn * m_Config.RotationSpeed * deltaTime);
 
 	Engine::Vector2 forward = ForwardOf(m_State.HeadingRadians);
-	ship.SetVelocity({ forward.X * m_Config.Speed, forward.Y * m_Config.Speed });
+	const float speed = IsBoosting() ? m_Config.BoostSpeed : m_Config.Speed;
+	ship.SetVelocity({ forward.X * speed, forward.Y * speed });
 }
 
 void ShipController::DetectSolidHits()
@@ -151,8 +157,10 @@ ShipSnapshot ShipController::Capture() const
 	// Remaining time, clamped at 0: a timer that already ran out is "complete", not negative.
 	double cooldownRemaining = std::max(0.0, m_State.LastFireTime + m_Config.FireCooldown - now);
 	double invulnerabilityRemaining = std::max(0.0, m_State.InvulnerableUntil - now);
+	double boostRemaining = std::max(0.0, m_State.BoostUntil - now);
+	double boostCooldownRemaining = std::max(0.0, m_State.BoostReadyAt - now);
 	return ShipSnapshot{ ship.GetPosition(), ship.GetVelocity(), m_State.HeadingRadians, m_State.Alive,
-		                 cooldownRemaining, invulnerabilityRemaining };
+		                 cooldownRemaining, invulnerabilityRemaining, boostRemaining, boostCooldownRemaining };
 }
 
 void ShipController::Restore(const ShipSnapshot& snapshot)
@@ -169,6 +177,8 @@ void ShipController::Restore(const ShipSnapshot& snapshot)
 	constexpr double Never = -std::numeric_limits<double>::infinity();
 	m_State.LastFireTime = snapshot.CooldownRemaining > 0.0 ? now + snapshot.CooldownRemaining - m_Config.FireCooldown : Never;
 	m_State.InvulnerableUntil = snapshot.InvulnerabilityRemaining > 0.0 ? now + snapshot.InvulnerabilityRemaining : Never;
+	m_State.BoostUntil = snapshot.BoostRemaining > 0.0 ? now + snapshot.BoostRemaining : Never;
+	m_State.BoostReadyAt = snapshot.BoostCooldownRemaining > 0.0 ? now + snapshot.BoostCooldownRemaining : Never;
 }
 
 void ShipController::ApplyReplayPose(Engine::Vector2 centre, Engine::Vector2 velocity, float headingRadians, bool alive)
@@ -193,6 +203,11 @@ bool ShipController::IsAlive() const
 bool ShipController::IsInvulnerable() const
 {
 	return m_State.Alive && m_TimeSource() < m_State.InvulnerableUntil;
+}
+
+bool ShipController::IsBoosting() const
+{
+	return m_State.Alive && m_TimeSource() < m_State.BoostUntil;
 }
 
 float ShipController::Heading() const
@@ -223,6 +238,13 @@ void ShipController::OnInput(const Engine::InputEventData& input)
 			TryFire();
 		}
 		break;
+
+	case Engine::InputAction::ActionSecondary:
+		if (input.Pressed)
+		{
+			TryBoost();
+		}
+		break;
 	}
 }
 
@@ -250,6 +272,30 @@ void ShipController::TryFire()
 	{
 		m_ShotListener(muzzle, m_State.HeadingRadians);
 	}
+}
+
+void ShipController::TryBoost()
+{
+	if (!m_State.Alive)
+	{
+		return;
+	}
+
+	const double now = m_TimeSource();
+	if (now < m_State.BoostUntil || now < m_State.BoostReadyAt)
+	{
+		return;
+	}
+
+	m_State.BoostUntil = now + m_Config.BoostDuration;
+	m_State.BoostReadyAt = now + m_Config.BoostCooldown;
+}
+
+void ShipController::ResetBoost()
+{
+	constexpr double Never = -std::numeric_limits<double>::infinity();
+	m_State.BoostUntil = Never;
+	m_State.BoostReadyAt = Never;
 }
 
 void ShipController::OnCollision(const Engine::CollisionEventData& collision)
@@ -323,6 +369,7 @@ void ShipController::OnDeath(const Engine::DeathEventData& death)
 	}
 
 	m_State.Alive = false;
+	ResetBoost();
 	Ship().SetVelocity({ 0.0f, 0.0f });
 
 	// Death only decides WHERE to come back and WHEN; the Spawn handler revives.
@@ -351,4 +398,5 @@ void ShipController::OnSpawn(const Engine::SpawnEventData& spawn)
 
 	m_State.Alive = true;
 	m_State.InvulnerableUntil = m_TimeSource() + m_Config.InvulnerabilityDuration;
+	ResetBoost();
 }

@@ -46,9 +46,9 @@
 //   - a remote Shoot that arrives is drained and discarded (not rebuilt, not queued for after).
 //     Remote players' state, deaths and spawns keep applying — they are live.
 //
-// TIMERS. Fire cooldown and invulnerability are captured as REMAINING durations and rebased onto
-// the logical time at which playback ends. Playback consumes logical time, so putting back the
-// old absolute timestamps would have lost them.
+// TIMERS. Fire cooldown, invulnerability, active boost and boost cooldown are captured as
+// REMAINING durations and rebased onto the logical time at which playback ends. Playback consumes
+// logical time, so putting back the old absolute timestamps would have lost them.
 //
 // PLAY ONLY WHILE ALIVE. Playback starts only if the live ship is alive; otherwise it is refused
 // with a message and the recording stays intact. A dead live ship has a Spawn already scheduled

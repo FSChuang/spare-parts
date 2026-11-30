@@ -5,6 +5,7 @@
 
 #include "ArenaMap.h"
 #include "ArenaRules.h"
+#include "AstroInput.h"
 #include "GameRules.h"
 #include "NetworkRate.h"
 #include "NetworkState.h"
@@ -47,9 +48,6 @@ namespace
 	// Below this squared speed a remote ship is considered stopped, so noise cannot spin its heading.
 	constexpr float MinimumHeadingSpeedSquared = 1.0f;
 
-	// Keys. Rotation and fire map onto the Engine's game-neutral input actions.
-	constexpr SDL_Scancode FireKey = SDL_SCANCODE_SPACE;
-
 	// Replay controls. F-keys, so they never clash with rotate/fire or the engine's own Tab / P /
 	// 1-2-3 debug keys. (On a Mac laptop hold fn if the OS claims them.)
 	constexpr SDL_Scancode ReplayStartKey = SDL_SCANCODE_F5;
@@ -88,8 +86,9 @@ Game::Game(const std::string& serverEndpoint, std::function<double()> timeSource
 
 	m_Ship = std::make_unique<ShipController>(
 	    m_Events, m_Objects, m_Bullets, m_LocalShipObjectId,
-	    ShipConfig{ Astro::ShipSpeed, Astro::ShipRotationSpeed, Astro::ShipRadius, Astro::MuzzleDistance,
-	                Astro::FireCooldown, Astro::RespawnDelay, Astro::InvulnerabilityDuration },
+	    ShipConfig{ Astro::ShipSpeed, Astro::BoostSpeed, Astro::ShipRotationSpeed, Astro::ShipRadius,
+	                Astro::MuzzleDistance, Astro::FireCooldown, Astro::RespawnDelay,
+	                Astro::InvulnerabilityDuration, Astro::BoostDuration, Astro::BoostCooldown },
 	    [this] { return SelectSpawnCentre(); }, m_TimeSource);
 
 	// A ship starts dead. The initial spawn goes through the event system too: this Spawn event,
@@ -143,7 +142,8 @@ void Game::Update(Engine::InputManager& input, float deltaTime)
 	// Frame order, with two deliberate event-dispatch phases:
 	//
 	//  1. BeginFrame        allow a new death this frame
-	//  2. PollInputEvents   held rotate-key CHANGES and fresh fire presses become Input events;
+	//  2. PollInputEvents   held rotate-key CHANGES, fresh fire presses and A+D chord edges
+	//                       become Input events;
 	//                       F5/F6/F7 raise the replay control events
 	//  3. DispatchDue #1    replay control takes effect; input takes effect BEFORE movement
 	//                       (rotation intent, a shot is fired); the initial Spawn, and a respawn
@@ -208,7 +208,7 @@ void Game::Render(Engine::Renderer& renderer)
 	//   2. floor + grid  the playfield inside the walls
 	//   3. map           walls, then obstacles
 	//   4. bullets       live ones, or — while a replay plays — the replay's recorded ones
-	//   5. ships         remote ships, then the local one on top (green ghost during a replay)
+	//   5. ships         remote ships, then local boost trail and ship (green ghost during replay)
 	//   6. explosions    over everything, where ships died
 	const double now = m_TimeSource();
 	const bool replaying = m_Replay->IsPlaying();
@@ -263,6 +263,10 @@ void Game::Render(Engine::Renderer& renderer)
 		{
 			Engine::TextureId texture =
 			    replaying ? m_Assets.ReplayShip : m_Assets.Ships[ShipVariantFor(local.GetNetworkId())];
+			if (!replaying && m_Ship->IsBoosting())
+			{
+				DrawBoostTrail(renderer, CenterOf(local), m_Ship->Heading());
+			}
 			DrawShip(renderer, texture, CenterOf(local), m_Ship->Heading());
 		}
 	}
@@ -276,6 +280,27 @@ void Game::DrawShip(Engine::Renderer& renderer, Engine::TextureId texture, Engin
 	const float size = Astro::ShipSpriteSize;
 	renderer.DrawSprite(texture, { centre.X - size / 2.0f, centre.Y - size / 2.0f }, { size, size },
 	                    ShipSpriteRotation(heading));
+}
+
+void Game::DrawBoostTrail(Engine::Renderer& renderer, Engine::Vector2 centre, float heading) const
+{
+	const Engine::Vector2 forward = ForwardOf(heading);
+	const Engine::Vector2 side{ -forward.Y, forward.X };
+	for (int index = 0; index < 4; ++index)
+	{
+		const float distance = 34.0f + static_cast<float>(index) * 15.0f;
+		const float size = 13.0f - static_cast<float>(index) * 2.0f;
+		const float sideOffset = index % 2 == 0 ? -4.0f : 4.0f;
+		Engine::Vector2 position{
+			centre.X - forward.X * distance + side.X * sideOffset - size * 0.5f,
+			centre.Y - forward.Y * distance + side.Y * sideOffset - size * 0.5f
+		};
+		Engine::GameObject streak(0, Engine::ObjectType::Generic, position, { size, size });
+		const Engine::Color color = index % 2 == 0 ? Engine::Color{ 50, 245, 255, 220 }
+		                                               : Engine::Color{ 255, 65, 200, 190 };
+		streak.SetRender(color);
+		renderer.DrawObject(streak);
+	}
 }
 
 void Game::DrawBackground(Engine::Renderer& renderer) const
@@ -385,15 +410,8 @@ void Game::SubscribeExplosions()
 
 void Game::PollInputEvents(Engine::InputManager& input)
 {
-	bool rotatingLeft = input.IsKeyPressed(SDL_SCANCODE_A) || input.IsKeyPressed(SDL_SCANCODE_LEFT);
-	bool rotatingRight = input.IsKeyPressed(SDL_SCANCODE_D) || input.IsKeyPressed(SDL_SCANCODE_RIGHT);
-
-	// Fire is edge-triggered (IsKeyJustPressed, not IsKeyPressed): holding the key never
-	// queues repeated shots. Whether a shot actually happens (alive, cooldown) is decided by
-	// the ActionPrimary event's handler.
-	bool firePressed = input.IsKeyJustPressed(FireKey);
-
-	m_Ship->RaiseInputEvents(rotatingLeft, rotatingRight, firePressed);
+	const AstroInputState state = ReadAstroInput(input);
+	m_Ship->RaiseInputEvents(state.RotateLeftHeld, state.RotateRightHeld, state.FirePressed, state.BoostPressed);
 
 	// Replay controls are raised as EVENTS (never calling the recorder directly); the
 	// ReplayController / ReplayRecorder react when they are dispatched.
@@ -614,9 +632,10 @@ void Game::SubscribeEventLogging()
 		case Engine::EventType::Input:
 		{
 			const auto& input = std::get<Engine::InputEventData>(event.Payload);
-			const char* action = input.Action == Engine::InputAction::MoveLeft    ? "MoveLeft"
-			                     : input.Action == Engine::InputAction::MoveRight ? "MoveRight"
-			                                                                      : "ActionPrimary";
+			const char* action = input.Action == Engine::InputAction::MoveLeft         ? "MoveLeft"
+			                     : input.Action == Engine::InputAction::MoveRight      ? "MoveRight"
+			                     : input.Action == Engine::InputAction::ActionPrimary ? "ActionPrimary"
+			                                                                           : "ActionSecondary";
 			std::printf("Input %s %s\n", action, input.Pressed ? "pressed" : "released");
 			break;
 		}

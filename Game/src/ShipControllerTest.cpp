@@ -55,7 +55,7 @@ namespace
 	constexpr Engine::Vector2 FirstSpawn{ 480.0f, 540.0f };   // left of centre: spawn heading is exactly 0 (right)
 	constexpr Engine::Vector2 SecondSpawn{ 1440.0f, 540.0f }; // right of centre: spawn heading points left
 
-	constexpr ShipConfig TestConfig{ 100.0f, 2.0f, 24.0f, 36.0f, 0.5, 2.0, 1.0 };
+	constexpr ShipConfig TestConfig{ 100.0f, 180.0f, 2.0f, 24.0f, 36.0f, 0.5, 2.0, 1.0, 0.35, 1.5 };
 
 	struct Scene
 	{
@@ -111,10 +111,10 @@ namespace
 		}
 
 		// One input phase: raise the events, then deliver them (Game's DispatchDue #1).
-		void Input(bool left, bool right, bool fire)
+		void Input(bool left, bool right, bool fire, bool boost = false)
 		{
 			Controller->BeginFrame();
-			Controller->RaiseInputEvents(left, right, fire);
+			Controller->RaiseInputEvents(left, right, fire, boost);
 			Events.DispatchDue();
 		}
 
@@ -235,7 +235,7 @@ int main()
 		Scene scene; // input only takes effect through the EventManager
 		scene.SpawnShip();
 		scene.Controller->BeginFrame();
-		scene.Controller->RaiseInputEvents(false, true, false);
+		scene.Controller->RaiseInputEvents(false, true, false, false);
 		scene.Controller->ApplySteering(0.25f); // before DispatchDue
 		Check(Near(scene.Controller->Heading(), 0.0f), "Input_IsAnEventNotADirectCall_NoEffectBeforeDispatch");
 		scene.Events.DispatchDue();
@@ -272,6 +272,82 @@ int main()
 		Check(scene.Count(Engine::EventType::Input) == 2 && !InputOf(scene.Seen[1]).Pressed, "Input_Release_RaisesOneReleaseEvent");
 		scene.Input(true, false, true);
 		Check(scene.Count(Engine::EventType::Input) == 4, "Input_LeftPlusFire_RaiseTwoEvents");
+	}
+
+	// ======== A+D chord event and boost ========
+	{
+		Scene scene;
+		scene.SpawnShip();
+		scene.Seen.clear();
+		scene.Controller->BeginFrame();
+		scene.Controller->RaiseInputEvents(true, true, false, true);
+		Check(!scene.Controller->IsBoosting(), "Boost_InputEventDoesNotMutateBeforeDispatch");
+		scene.Events.DispatchDue();
+		Check(scene.Count(Engine::EventType::Input) == 3, "Boost_ChordKeepsBothComponentInputEvents");
+		Check(InputOf(scene.Seen[2]).Action == Engine::InputAction::ActionSecondary && InputOf(scene.Seen[2]).Pressed,
+		      "Boost_ChordMapsToPressedActionSecondary");
+		Check(scene.Controller->IsBoosting(), "Boost_ActionSecondaryStartsBoost");
+		scene.Controller->ApplySteering(0.1f);
+		Check(Near(scene.Controller->Heading(), 0.0f), "Boost_BothRotationComponentsStillCancel");
+		Check(Near(std::hypot(scene.Ship().GetVelocity().X, scene.Ship().GetVelocity().Y), 180.0f),
+		      "Boost_UsesConfiguredBoostSpeed");
+	}
+	{
+		Scene scene;
+		scene.Input(false, false, false, true);
+		Check(!scene.Controller->IsBoosting(), "Boost_DeadShipCannotBoost");
+	}
+	{
+		Scene scene;
+		scene.SpawnShip();
+		scene.Input(false, false, false, true);
+		const double firstUntil = scene.Controller->State().BoostUntil;
+		scene.Now += 0.1;
+		scene.Input(false, false, false, true);
+		Check(scene.Controller->State().BoostUntil == firstUntil, "Boost_ActiveBoostCannotRestartDuration");
+		const double pausedNow = scene.Now;
+		scene.Controller->ApplySteering(0.0f);
+		scene.Controller->ApplySteering(0.0f);
+		Check(scene.Now == pausedNow && scene.Controller->State().BoostUntil == firstUntil && scene.Controller->IsBoosting(),
+		      "Boost_FrozenLogicalClockKeepsDurationFrozen");
+		scene.Controller->ApplySteering(0.0f);
+		Check(Near(scene.Controller->Heading(), 0.0f) && Near(scene.Ship().GetVelocity().X, 180.0f),
+		      "Boost_ZeroDeltaKeepsHeadingAndBoostVelocity");
+
+		scene.Now = firstUntil;
+		Check(!scene.Controller->IsBoosting(), "Boost_ExpiresAtExactBoundary");
+		scene.Controller->ApplySteering(0.0f);
+		Check(Near(scene.Ship().GetVelocity().X, 100.0f), "Boost_ExpiryRestoresNormalSpeed");
+		scene.Input(false, false, false, true);
+		Check(!scene.Controller->IsBoosting(), "Boost_CooldownBlocksEarlyReform");
+		scene.Now = scene.Controller->State().BoostReadyAt;
+		scene.Input(false, false, false, true);
+		Check(scene.Controller->IsBoosting(), "Boost_CooldownAllowsBoostAtExactBoundary");
+	}
+	{
+		Scene scene;
+		scene.SpawnVulnerableShip();
+		scene.Input(false, false, false, true);
+		Check(scene.Controller->IsBoosting(), "Boost_DeathSetupIsBoosting");
+		scene.Events.Raise(Engine::DeathEventData{ scene.ShipId, scene.WallId });
+		scene.Events.DispatchDue();
+		Check(!scene.Controller->IsBoosting() && scene.Controller->State().BoostReadyAt < scene.Now,
+		      "Boost_DeathCancelsAndResetsCooldown");
+		scene.Now += TestConfig.RespawnDelay;
+		scene.Events.DispatchDue();
+		scene.Input(false, false, false, true);
+		Check(scene.Controller->IsBoosting(), "Boost_SpawnStartsBoostReady");
+	}
+	{
+		Scene scene;
+		scene.SpawnShip();
+		scene.Controller->ApplySteering(0.0f);
+		Check(Near(std::hypot(scene.Ship().GetVelocity().X, scene.Ship().GetVelocity().Y), 100.0f),
+		      "Movement_NormalVelocityMagnitudeUsesNormalSpeed");
+		const float heading = scene.Controller->Heading();
+		scene.Input(false, false, false, true);
+		scene.Controller->ApplySteering(0.0f);
+		Check(Near(scene.Controller->Heading(), heading), "Movement_BoostDoesNotChangeHeading");
 	}
 
 	// ======== Walls and obstacles ========

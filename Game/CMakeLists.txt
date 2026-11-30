@@ -10,6 +10,7 @@ find_package(Threads REQUIRED)
 add_executable(main
     src/ArenaMap.cpp
     src/ArenaRules.cpp
+    src/AstroInput.cpp
     src/BulletField.cpp
     src/Game.cpp
     src/GameAssets.cpp
@@ -28,6 +29,13 @@ add_executable(main
 # EngineNetwork brings in cppzmq/libzmq (Milestone 2 Section 2: the SDL client is now
 # a real persistent network client, not optional).
 target_link_libraries(main PRIVATE Engine EngineNetwork Threads::Threads)
+
+add_executable(AstroInputTest
+    src/AstroInput.cpp
+    src/AstroInputTest.cpp
+)
+target_link_libraries(AstroInputTest PRIVATE Engine)
+add_test(NAME AstroInputTest COMMAND AstroInputTest)
 
 # The game loads its PNGs from an `assets` folder next to the executable (see main.cpp), so copy
 # them there after every build. (generate_assets.py in the same folder is a development tool and
@@ -98,6 +106,7 @@ target_link_libraries(ShipControllerTest PRIVATE EngineCore)
 add_executable(PeerEventBridgeTest
     src/ArenaRules.cpp
     src/BulletField.cpp
+    src/NetworkState.cpp
     src/PeerEventBridge.cpp
     src/ShipController.cpp
     src/PeerEventBridgeTest.cpp

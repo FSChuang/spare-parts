@@ -86,11 +86,6 @@ namespace
 		       it->second.VelocityY == expected.VelocityY;
 	}
 
-	std::vector<std::uint8_t> ToBytes(const std::string& frame)
-	{
-		return std::vector<std::uint8_t>(frame.begin(), frame.end());
-	}
-
 	std::string ToFrame(const std::vector<std::uint8_t>& bytes)
 	{
 		return std::string(bytes.begin(), bytes.end());
@@ -626,7 +621,8 @@ int main()
 				RemoteObjectId = remote.GetId();
 
 				Controller = std::make_unique<ShipController>(
-				    Events, Objects, Bullets, LocalObjectId, ShipConfig{ 100.0f, 2.0f, 24.0f, 36.0f, 0.5, 2.0, 1.0 },
+				    Events, Objects, Bullets, LocalObjectId,
+				    ShipConfig{ 100.0f, 180.0f, 2.0f, 24.0f, 36.0f, 0.5, 2.0, 1.0, 0.35, 1.5 },
 				    [shipCentre] { return shipCentre; }, [this]() { return Now; });
 				Bridge = std::make_unique<PeerEventBridge>(Events, Objects, Bullets, LocalObjectId,
 				                                          [&peer](const Engine::NetworkEvent& event) { peer.PublishEvent(event); });
@@ -686,7 +682,7 @@ int main()
 		      "EndToEnd_Setup_BothShipsAliveAndVulnerable");
 
 		// A fires.
-		worldA.Controller->RaiseInputEvents(false, false, true);
+		worldA.Controller->RaiseInputEvents(false, false, true, false);
 		worldA.Step(0.0f);
 		Check(worldA.Bullets.All().size() == 1, "EndToEnd_AFiredOneBullet");
 

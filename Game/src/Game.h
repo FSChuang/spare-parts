@@ -32,7 +32,7 @@ namespace Engine
 // are hit or touch a wall or obstacle, and respawn after a delay with a short invulnerability
 // window. There is no wrap-around: the walls are solid and deadly, and bullets are stopped by them.
 //
-// Controls: A/Left rotate left, D/Right rotate right, Space fire; F5/F6/F7 record/stop/play a
+// Controls: A/Left rotate left, D/Right rotate right, A+D boost, Space fire; F5/F6/F7 record/stop/play a
 // replay; P pauses and 1/2/3 scale the Timeline (engine keys).
 //
 // Every object is a plain Engine::GameObject in one registry (m_Objects): the local ship, every
@@ -85,6 +85,7 @@ private:
 	void DrawBackground(Engine::Renderer& renderer) const;
 	void DrawMap(Engine::Renderer& renderer) const;
 	void DrawShip(Engine::Renderer& renderer, Engine::TextureId texture, Engine::Vector2 centre, float heading) const;
+	void DrawBoostTrail(Engine::Renderer& renderer, Engine::Vector2 centre, float heading) const;
 	void DrawExplosions(Engine::Renderer& renderer, double now) const;
 
 	// This local player's designated spawn centre: a deterministic function of its own

@@ -12,6 +12,7 @@ stopped by walls. There is no wrap-around.
 |---|---|
 | A / Left | rotate left |
 | D / Right | rotate right |
+| A + D | boost |
 | Space | shoot |
 | F5 | start recording a replay |
 | F6 | stop recording |
@@ -23,6 +24,9 @@ stopped by walls. There is no wrap-around.
 (On a Mac laptop hold `fn` for F5–F7.) A replay is a local, in-memory review of your own ship and
 bullets; other players never see it. Multiplayer is peer-to-peer: every client decides only whether
 *its own* ship was hit, and announces Shoot, Death and Spawn events to the others.
+
+The A+D boost demonstrates the Engine's reusable input-chord detection: both rotation inputs remain
+active, while forming the chord raises a separate `ActionSecondary` gameplay event.
 
 ## Run a multiplayer game
 

@@ -7,6 +7,7 @@
 
 #include "ArenaRules.h"
 #include "BulletField.h"
+#include "NetworkState.h"
 #include "PeerEventBridge.h"
 #include "ShipController.h"
 
@@ -58,7 +59,7 @@ namespace
 	constexpr float BulletSpeed = 200.0f;
 	constexpr float BulletLifetime = 1.4f;
 	constexpr float BulletRadius = 5.0f;
-	constexpr ShipConfig TestShip{ 100.0f, 2.0f, 24.0f, 36.0f, 0.5, 2.0, 1.0 };
+	constexpr ShipConfig TestShip{ 100.0f, 180.0f, 2.0f, 24.0f, 36.0f, 0.5, 2.0, 1.0, 0.35, 1.5 };
 
 	// A local ship (network id 1) and two remote players (7 and 9) in one registry, with the real
 	// controller and bridge subscribed to the same EventManager exactly as Game wires them.
@@ -118,10 +119,10 @@ namespace
 			SeenCollision.clear();
 		}
 
-		void Input(bool left, bool right, bool fire)
+		void Input(bool left, bool right, bool fire, bool boost = false)
 		{
 			Controller->BeginFrame();
-			Controller->RaiseInputEvents(left, right, fire);
+			Controller->RaiseInputEvents(left, right, fire, boost);
 			Events.DispatchDue();
 		}
 
@@ -370,6 +371,16 @@ int main()
 		scene.Sent.clear();
 		scene.Input(false, false, true);
 		Check(scene.Sent.empty() && scene.Bullets.All().empty(), "Announce_DeadShip_NoShootAndNoBullet");
+	}
+	{
+		Scene scene; // boost is state, not a discrete network event; normal state carries its velocity.
+		scene.StartLocalShip();
+		scene.Input(false, false, false, true);
+		scene.Controller->ApplySteering(0.0f);
+		Check(scene.Sent.empty(), "Boost_NetworkEmitsNoDiscreteEvent");
+		const Engine::PlayerState state = ToPlayerState(scene.Ship());
+		Check(Near(state.VelocityX, 180.0f) && Near(state.VelocityY, 0.0f),
+		      "Boost_NormalPlayerStateCarriesBoostedVelocity");
 	}
 
 	// ======== Replay gate ========
